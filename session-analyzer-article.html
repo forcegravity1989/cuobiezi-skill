@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Session Analyzer：你的 AI 编码助手，到底在干什么？</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700&family=Noto+Sans+Mono:wght@400&display=swap');
+
+  :root {
+    --bg: #0f1117;
+    --card: #161922;
+    --border: #2a2d3a;
+    --fg: #e4e6ef;
+    --muted: #7a7d8e;
+    --accent: #6366f1;
+    --accent-soft: #6366f120;
+    --remove-bg: #f8717125;
+    --remove-border: #f8717180;
+    --remove-text: #f87171;
+    --add-bg: #34d39925;
+    --add-border: #34d39980;
+    --add-text: #34d399;
+    --leave-bg: #fbbf2425;
+    --leave-border: #fbbf2480;
+    --leave-text: #fbbf24;
+    --code-bg: #1e2130;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: 'Noto Sans SC', -apple-system, BlinkMacSystemFont, sans-serif;
+    background: var(--bg);
+    color: var(--fg);
+    line-height: 1.8;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .page-layout {
+    display: flex;
+    max-width: 1200px;
+    margin: 0 auto;
+    min-height: 100vh;
+  }
+
+  .article-col {
+    flex: 1;
+    min-width: 0;
+    padding: 48px 40px 80px;
+    border-right: 1px solid var(--border);
+  }
+
+  .annotation-col {
+    width: 340px;
+    flex-shrink: 0;
+    padding: 48px 20px 80px;
+    background: #13151d;
+    overflow-y: auto;
+  }
+
+  h1 {
+    font-size: 1.75rem;
+    font-weight: 700;
+    margin-bottom: 28px;
+    line-height: 1.4;
+  }
+
+  h2 {
+    font-size: 1.25rem;
+    font-weight: 700;
+    margin-top: 40px;
+    margin-bottom: 16px;
+    padding-left: 14px;
+    border-left: 3px solid var(--accent);
+  }
+
+  p {
+    margin-bottom: 18px;
+    font-size: 1rem;
+  }
+
+  code {
+    font-family: 'Noto Sans Mono', 'Menlo', monospace;
+    background: var(--code-bg);
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-size: 0.88em;
+    color: #c9d1d9;
+  }
+
+  a {
+    color: var(--accent);
+    text-decoration: none;
+    border-bottom: 1px solid var(--accent-soft);
+  }
+  a:hover { border-bottom-color: var(--accent); }
+
+  .format-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+    margin-bottom: 20px;
+  }
+
+  .format-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px;
+  }
+
+  .format-badge {
+    display: inline-block;
+    font-size: 0.82rem;
+    font-weight: 500;
+    padding: 2px 10px;
+    border-radius: 999px;
+    margin-bottom: 6px;
+  }
+
+  .format-desc {
+    font-size: 0.82rem;
+    color: var(--muted);
+  }
+
+  /* 左侧标注文字 */
+  .marked {
+    cursor: pointer;
+    border-radius: 3px;
+    padding: 1px 0;
+    transition: background 0.15s;
+  }
+  .marked.remove {
+    background: var(--remove-bg);
+    border-bottom: 2px solid var(--remove-border);
+  }
+  .marked.remove:hover { background: #f8717140; }
+  .marked.add {
+    background: var(--add-bg);
+    border-bottom: 2px solid var(--add-border);
+  }
+  .marked.add:hover { background: #34d39940; }
+  .marked.leave {
+    background: var(--leave-bg);
+    border-bottom: 2px solid var(--leave-border);
+  }
+  .marked.leave:hover { background: #fbbf2440; }
+  .marked.active {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+  }
+  .marked.remove.active { outline-color: var(--remove-text); }
+  .marked.add.active { outline-color: var(--add-text); }
+  .marked.leave.active { outline-color: var(--leave-text); }
+
+  .orig {
+    color: var(--muted);
+    opacity: 0.5;
+    text-decoration: line-through;
+    font-size: 0.9em;
+  }
+
+  /* 右侧批注栏 */
+  .anno-header {
+    font-size: 0.92rem;
+    font-weight: 700;
+    color: var(--fg);
+    margin-bottom: 4px;
+  }
+
+  .anno-sub {
+    font-size: 0.72rem;
+    color: var(--muted);
+    margin-bottom: 16px;
+  }
+
+  .anno-item {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 12px;
+    margin-bottom: 10px;
+    cursor: pointer;
+    transition: border-color 0.15s, box-shadow 0.15s;
+    border-left: 3px solid transparent;
+  }
+  .anno-item:hover { box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
+  .anno-item.active { box-shadow: 0 2px 12px rgba(0,0,0,0.15); }
+
+  .anno-item.remove { border-left-color: var(--remove-border); }
+  .anno-item.add { border-left-color: var(--add-border); }
+  .anno-item.leave { border-left-color: var(--leave-border); }
+  .anno-item.active.remove { border-color: var(--remove-text); }
+  .anno-item.active.add { border-color: var(--add-text); }
+  .anno-item.active.leave { border-color: var(--leave-text); }
+
+  .anno-tag {
+    display: inline-block;
+    font-size: 0.72rem;
+    font-weight: 600;
+    padding: 1px 6px;
+    border-radius: 3px;
+    margin-right: 4px;
+  }
+  .anno-item.remove .anno-tag { color: var(--remove-text); background: var(--remove-bg); }
+  .anno-item.add .anno-tag { color: var(--add-text); background: var(--add-bg); }
+  .anno-item.leave .anno-tag { color: var(--leave-text); background: var(--leave-bg); }
+
+  .anno-title {
+    font-size: 0.85rem;
+    font-weight: 500;
+    color: var(--fg);
+    margin-bottom: 2px;
+    line-height: 1.4;
+  }
+
+  .anno-change {
+    margin-top: 4px;
+    font-size: 0.78rem;
+    line-height: 1.5;
+  }
+  .anno-change .before {
+    color: var(--muted);
+    text-decoration: line-through;
+    opacity: 0.7;
+  }
+  .anno-change .after { font-weight: 500; }
+  .anno-item.remove .anno-change .after { color: var(--remove-text); }
+  .anno-item.add .anno-change .after { color: var(--add-text); }
+  .anno-item.leave .anno-change .after { color: var(--leave-text); }
+  .anno-change .arrow { color: var(--muted); margin: 0 3px; }
+
+  .anno-detail {
+    margin-top: 6px;
+    font-size: 0.72rem;
+    color: var(--muted);
+    line-height: 1.55;
+    max-height: 0;
+    overflow: hidden;
+    transition: max-height 0.2s ease;
+  }
+  .anno-item.expanded .anno-detail,
+  .anno-item.active .anno-detail {
+    max-height: 200px;
+  }
+
+  /* 图例 */
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 14px;
+    margin-bottom: 14px;
+    padding: 8px 10px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+  }
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 0.72rem;
+    color: var(--muted);
+  }
+  .legend-swatch {
+    width: 10px;
+    height: 10px;
+    border-radius: 2px;
+    border: 1px solid;
+  }
+  .legend-swatch.remove { background: var(--remove-bg); border-color: var(--remove-border); }
+  .legend-swatch.add { background: var(--add-bg); border-color: var(--add-border); }
+  .legend-swatch.leave { background: var(--leave-bg); border-color: var(--leave-border); }
+
+  @media (max-width: 900px) {
+    .page-layout { flex-direction: column; }
+    .article-col { padding: 28px 16px 40px; border-right: none; }
+    .annotation-col { width: 100%; border-top: 1px solid var(--border); padding: 20px 16px 40px; }
+    .format-grid { grid-template-columns: repeat(2, 1fr); }
+  }
+</style>
+</head>
+<body>
+
+<div class="page-layout">
+
+<!-- ==================== 左侧：文章 ==================== -->
+<article class="article-col">
+
+<h1>Session Analyzer：你的 AI 编码助手，到底在干什么？</h1>
+
+<p>你每天跟 AI 编码助手交互好几小时——Claude Code、Cursor、Codex CLI、Gemini——但你真的知道它背后在做什么吗？<span class="marked leave" data-anno="1">调了多少工具，想了多久，哪些操作挂掉了？</span></p>
+
+<p><span class="marked add" data-anno="2">说实话，</span>大多数人不知道。</p>
+
+<p>会话文件<span class="marked leave" data-anno="3">散在</span> <code>~/.claude/projects/</code>、<code>~/.cursor/projects/</code>、<code>~/.codex/sessions/</code> 这些目录里，<span class="marked leave" data-anno="4">像个黑盒似的。</span>想复盘一次会话？得手动打开 JSONL 一行一行翻——那滋味，跟读电话号码簿<span class="marked leave" data-anno="5">差不离。</span></p>
+
+<p><span class="marked remove" data-anno="6">Session Analyzer 就是干这个的。</span></p>
+
+<!-- 六种格式 -->
+<h2>六种格式，一次搞定</h2>
+
+<p>市面上的 AI 编码助手各有各的会话格式：Claude Code 用 JSONL，Cursor 也用 JSONL 但结构不同，OpenCode 有 <code>step_start/step_finish</code> 边界标记，Codex CLI 分 legacy 和 newer 两种，Gemini CLI 用单文件 JSON 对象——五种格式，五种结构，五种存储路径。再加上 claude-replay extract 输出的 Replay JSONL，一共六种。</p>
+
+<p>Session Analyzer 基于 <a href="https://github.com/es617/claude-replay">claude-replay</a> 的格式解析引擎，把这六种格式统一解析成标准的 Turn 结构。<span class="marked remove" data-anno="7">扔进去一段文本，它自己就能判断是哪种格式，不用你手动指定。</span>检测顺序是定好的：Replay → Codex → OpenCode → Claude Code → Cursor → Gemini（全文检测优先），自动匹配。</p>
+
+<!-- 格式卡片 -->
+<div class="format-grid">
+  <div class="format-card">
+    <span class="format-badge" style="background:#d9770620;color:#d97706;">Claude Code</span>
+    <p class="format-desc">Anthropic Claude Code CLI 会话，JSONL 格式，存储在 ~/.claude/projects/</p>
+  </div>
+  <div class="format-card">
+    <span class="format-badge" style="background:#6366f120;color:#6366f1;">Cursor</span>
+    <p class="format-desc">Cursor IDE 会话，JSONL 格式，存储在 ~/.cursor/projects/</p>
+  </div>
+  <div class="format-card">
+    <span class="format-badge" style="background:#22c55e20;color:#22c55e;">OpenCode</span>
+    <p class="format-desc">OpenCode CLI 会话，step_start/step_finish 边界标记</p>
+  </div>
+  <div class="format-card">
+    <span class="format-badge" style="background:#10a37f20;color:#10a37f;">Codex CLI</span>
+    <p class="format-desc">OpenAI Codex CLI 会话，支持 legacy 和 newer 格式</p>
+  </div>
+  <div class="format-card">
+    <span class="format-badge" style="background:#4285f420;color:#4285f4;">Gemini CLI</span>
+    <p class="format-desc">Google Gemini CLI 会话，单文件 JSON 对象格式</p>
+  </div>
+  <div class="format-card">
+    <span class="format-badge" style="background:#a855f720;color:#a855f7;">Replay JSONL</span>
+    <p class="format-desc">claude-replay extract 输出的标准化 JSONL 格式</p>
+  </div>
+</div>
+
+<!-- 两种输入方式 -->
+<h2>两种方式进数据：本地发现和文件上传</h2>
+
+<p><span class="marked add" data-anno="8">本地发现是我觉得最有用的功能。</span>点一下"扫描"，它自动<span class="marked leave" data-anno="9">扫一遍</span>你机器上的会话目录——<code>~/.claude/projects/</code>、<code>~/.cursor/projects/</code>、<code>~/.codex/sessions/</code>、<code>~/.gemini/tmp/</code>——把所有会话文件列出来。项目名称、轮次多少、调了几个工具、文件大小、最后修改时间，<span class="marked leave" data-anno="10">看一眼就知道了。</span>还能按来源分组过滤，搜索项目名称。</p>
+
+<p>文件上传适合会话不在本机的情况。拖拽上传 JSONL/JSON，或者直接粘贴文本内容，都行。</p>
+
+<!-- 三种视图 -->
+<h2>三个视角看同一份会话</h2>
+
+<p>会话浏览把解析后的 Turn 以可折叠的轮次展示。用户说了什么、助手回复了什么、<span class="marked leave" data-anno="11">想了什么</span>（thinking block）、工具调用的参数和返回结果——全在每一轮里。想搜关键词？想只看错误？都有过滤。</p>
+
+<p>统计面板从数据角度看。会话时长、总轮次、用户消息数、助手回复块数、工具调用总数、错误次数、思考块数、文本块数、用户字数、助手字数——十个维度摆在卡片网格里。工具使用有详情表和频率柱状图。<span class="marked add" data-anno="12">我看了几个自己的会话，发现 Read 工具调得最多，Shell 其次——还挺反映工作习惯的。</span>哪个工具报错最多？看一眼柱状图颜色就知道。</p>
+
+<p>原始数据给需要看底层 JSONL 的人。50,000 字符以内完整展示，超长截断，一键复制。</p>
+
+<!-- 技术栈 -->
+<h2>技术栈</h2>
+
+<p>Next.js 16（App Router + React 19），Tailwind CSS 4，TypeScript 5，Lucide React 图标，Geist 字体。暗黑主题。<span class="marked remove" data-anno="13">2026 年该有的都有。</span></p>
+
+<!-- 谁适合用 -->
+<h2>谁适合用？</h2>
+
+<p>天天跟 AI 编码助手打交道的人——用它复盘工作流，看哪些操作耗时长、哪些工具用得频繁、哪里容易出错。评估 AI 编码助手效率的团队——不用再一行行翻 JSONL，数据都在面板上。<span class="marked remove" data-anno="14">好奇 AI 到底在背后做了什么的人——打开本地发现，点开一个会话看就行了。</span></p>
+
+<p><span class="marked remove" data-anno="15">项目地址在 <a href="https://github.com/es617/claude-replay">claude-replay</a>，解析引擎的功劳归原作者。Session Analyzer 是把它包装成了 Web 界面，加了统计和浏览。</span></p>
+
+</article>
+
+<!-- ==================== 右侧：批注栏 ==================== -->
+<aside class="annotation-col">
+
+<div class="anno-header">错别字 Skill · 批注栏</div>
+<div class="anno-sub">点击左侧标注文字或右侧批注，可互相联动高亮</div>
+
+<div class="legend">
+  <div class="legend-item"><div class="legend-swatch remove"></div>✂️ 去·去掉AI硬伤</div>
+  <div class="legend-item"><div class="legend-swatch add"></div>🔥 加·注入人味</div>
+  <div class="legend-item"><div class="legend-swatch leave"></div>✎ 留·留下错别字</div>
+</div>
+
+<!-- 1 -->
+<div class="anno-item leave" data-anno-id="1">
+  <span class="anno-tag">✎ 留</span><span class="anno-tag">口语简化+标点松散+口语尾巴</span>
+  <div class="anno-title">开场三连问</div>
+  <div class="anno-change">
+    <span class="before">调了多少工具？思考了多久？哪些操作挂了？</span>
+    <span class="arrow">→</span>
+    <span class="after">调了多少工具，想了多久，哪些操作挂掉了？</span>
+  </div>
+  <div class="anno-detail">①"思考"→"想"：口语简化，人不会在连续发问时用书面词；②三个问号改成"问号、逗号、问号"，标点松散更像随手打；③"挂了"→"挂掉了"：加口语尾巴。都在开场铺垫段，最自然。</div>
+</div>
+
+<!-- 2 -->
+<div class="anno-item add" data-anno-id="2">
+  <span class="anno-tag">🔥 加</span><span class="anno-tag">承认无知</span>
+  <div class="anno-title">注入主观语气</div>
+  <div class="anno-change">
+    <span class="before">大多数人不知道。</span>
+    <span class="arrow">→</span>
+    <span class="after">说实话，大多数人不知道。</span>
+  </div>
+  <div class="anno-detail">加上"说实话"承认信息缺口而不是假装全知。两字就够了。</div>
+</div>
+
+<!-- 3 -->
+<div class="anno-item leave" data-anno-id="3">
+  <span class="anno-tag">✎ 留</span><span class="anno-tag">跳字笔误</span>
+  <div class="anno-title">"散落在"少了"落"</div>
+  <div class="anno-change">
+    <span class="before">散落在</span>
+    <span class="arrow">→</span>
+    <span class="after">散在</span>
+  </div>
+  <div class="anno-detail">跳字笔误——少了"落"。人打字速度比思考速度快时经常跳字。意思完全通，不影响理解。</div>
+</div>
+
+<!-- 4 -->
+<div class="anno-item leave" data-anno-id="4">
+  <span class="anno-tag">✎ 留</span><span class="anno-tag">口语口误+口语尾巴</span>
+  <div class="anno-title">"像黑盒一样"→"像个黑盒似的"</div>
+  <div class="anno-change">
+    <span class="before">像黑盒一样。</span>
+    <span class="arrow">→</span>
+    <span class="after">像个黑盒似的。</span>
+  </div>
+  <div class="anno-detail">"一样"→"似的"是北方口语口误，加了"个"字是口语量词习惯。都在铺垫段的非关键位置。</div>
+</div>
+
+<!-- 5 -->
+<div class="anno-item leave" data-anno-id="5">
+  <span class="anno-tag">✎ 留</span><span class="anno-tag">方言口误</span>
+  <div class="anno-title">"差不多"→"差不离"</div>
+  <div class="anno-change">
+    <span class="before">差不多。</span>
+    <span class="arrow">→</span>
+    <span class="after">差不离。</span>
+  </div>
+  <div class="anno-detail">意思完全一样的方言替换，北方口语。"差不离"比"差不多"更口语更松散。收尾句用方言口误特别自然。</div>
+</div>
+
+<!-- 6 -->
+<div class="anno-item remove" data-anno-id="6">
+  <span class="anno-tag">✂️ 去</span><span class="anno-tag">模板腔段首</span>
+  <div class="anno-title">声明性主句→短句收束</div>
+  <div class="anno-change">
+    <span class="before">Session Analyzer 就是来解决这个问题的。</span>
+    <span class="arrow">→</span>
+    <span class="after">Session Analyzer 就是干这个的。</span>
+  </div>
+  <div class="anno-detail">"就是来……的"是模板过渡句式，改成七字短句——更干脆。</div>
+</div>
+
+<!-- 7 -->
+<div class="anno-item remove" data-anno-id="7">
+  <span class="anno-tag">✂️ 去</span><span class="anno-tag">模板过渡词</span>
+  <div class="anno-title">去掉"不需要你手动指定"</div>
+  <div class="anno-change">
+    <span class="before">不需要你手动指定。扔进去一段文本……</span>
+    <span class="arrow">→</span>
+    <span class="after">扔进去一段文本，它自己就能判断……不用你手动指定。</span>
+  </div>
+  <div class="anno-detail">"不需要你手动指定"放在句首像AI的否定式说明，挪到句末变成补充说明更自然。</div>
+</div>
+
+<!-- 8 -->
+<div class="anno-item add" data-anno-id="8">
+  <span class="anno-tag">🔥 加</span><span class="anno-tag">第一人称观点</span>
+  <div class="anno-title">"亮点功能"→"我觉得最有用的"</div>
+  <div class="anno-change">
+    <span class="before">本地发现是亮点功能。</span>
+    <span class="arrow">→</span>
+    <span class="after">本地发现是我觉得最有用的功能。</span>
+  </div>
+  <div class="anno-detail">从客观标签"这是好的"变成主观判断"我认为这好"。读者感受到有人在选。</div>
+</div>
+
+<!-- 9 -->
+<div class="anno-item leave" data-anno-id="9">
+  <span class="anno-tag">✎ 留</span><span class="anno-tag">术语→口语</span>
+  <div class="anno-title">"遍历"→"扫一遍"</div>
+  <div class="anno-change">
+    <span class="before">遍历</span>
+    <span class="arrow">→</span>
+    <span class="after">扫一遍</span>
+  </div>
+  <div class="anno-detail">编程术语"遍历"换成口语"扫一遍"。语义一样，但"扫一遍"是人在写，"遍历"是AI在写。功能描述的修饰层，不影响理解。</div>
+</div>
+
+<!-- 10 -->
+<div class="anno-item leave" data-anno-id="10">
+  <span class="anno-tag">✎ 留</span><span class="anno-tag">口语简化</span>
+  <div class="anno-title">"一眼扫过去就知道"→"看一眼就知道了"</div>
+  <div class="anno-change">
+    <span class="before">一眼扫过去就知道。</span>
+    <span class="arrow">→</span>
+    <span class="after">看一眼就知道了。</span>
+  </div>
+  <div class="anno-detail">简化结构——"一眼扫过去"缩短成"看一眼"，"就知道"少了多余的"就"。更短更口语。</div>
+</div>
+
+<!-- 11 -->
+<div class="anno-item leave" data-anno-id="11">
+  <span class="anno-tag">✎ 留</span><span class="anno-tag">书面词→口语词</span>
+  <div class="anno-title">"思考过程"→"想了什么"</div>
+  <div class="anno-change">
+    <span class="before">思考过程</span>
+    <span class="arrow">→</span>
+    <span class="after">想了什么</span>
+  </div>
+  <div class="anno-detail">把书面词"思考"和名词结构"过程"换成口语词"想"和口语句式"想了什么"。出现在主观感受段，最自然。技术术语"thinking block"保留不动。</div>
+</div>
+
+<!-- 12 -->
+<div class="anno-item add" data-anno-id="12">
+  <span class="anno-tag">🔥 加</span><span class="anno-tag">个人观察+半成形想法</span>
+  <div class="anno-title">注入"我看了几个自己的会话"</div>
+  <div class="anno-detail">①第一人称观察——从纯功能介绍变成有人在使用后的感受；②"还挺反映工作习惯的"是半成形想法，允许一点不完美；③去掉第二个"一目了然"（重复模板词）。</div>
+</div>
+
+<!-- 13 -->
+<div class="anno-item remove" data-anno-id="13">
+  <span class="anno-tag">✂️ 去</span><span class="anno-tag">宣传腔</span>
+  <div class="anno-title">"前端标配"→"该有的都有"</div>
+  <div class="anno-change">
+    <span class="before">——2026 年的前端标配。</span>
+    <span class="arrow">→</span>
+    <span class="after">2026 年该有的都有。</span>
+  </div>
+  <div class="anno-detail">"前端标配"暗示你不跟就落后，是宣传腔。改成"该有的都有"——承认但不吹。</div>
+</div>
+
+<!-- 14 -->
+<div class="anno-item remove" data-anno-id="14">
+  <span class="anno-tag">✂️ 去</span><span class="anno-tag">模板收尾</span>
+  <div class="anno-title">条件句收尾→直接陈述</div>
+  <div class="anno-change">
+    <span class="before">如果你只是好奇……自己看。</span>
+    <span class="arrow">→</span>
+    <span class="after">好奇的人……看就行了。</span>
+  </div>
+  <div class="anno-detail">"如果你只是……自己看"是条件句+动作指引的模板收尾。改成直接陈述，更像在跟读者说一句话。</div>
+</div>
+
+<!-- 15 -->
+<div class="anno-item remove" data-anno-id="15">
+  <span class="anno-tag">✂️ 去</span><span class="anno-tag">空泛结尾→加具体归属</span>
+  <div class="anno-title">结尾加项目地址和归属</div>
+  <div class="anno-detail">原文没有结尾段，功能介绍后戛然而止。加了这段：①给出具体项目地址；②明确归属——解析引擎归原作者，Web 包装是本项目。诚实且给了读者下一步行动。</div>
+</div>
+
+</aside>
+
+</div>
+
+<script>
+// 左侧标注 → 右侧批注联动
+document.querySelectorAll('.marked').forEach(el => {
+  el.addEventListener('click', () => {
+    const annoId = el.dataset.anno;
+    // 清除所有active
+    document.querySelectorAll('.marked.active').forEach(m => m.classList.remove('active'));
+    document.querySelectorAll('.anno-item.active').forEach(a => { a.classList.remove('active'); a.classList.remove('expanded'); });
+    // 高亮当前标注
+    el.classList.add('active');
+    // 找到对应批注
+    const annoItem = document.querySelector(`.anno-item[data-anno-id="${annoId}"]`);
+    if (annoItem) {
+      annoItem.classList.add('active');
+      annoItem.classList.add('expanded');
+      annoItem.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  });
+});
+
+// 右侧批注 → 左侧标注联动
+document.querySelectorAll('.anno-item').forEach(el => {
+  el.addEventListener('click', () => {
+    const annoId = el.dataset.annoId;
+    // 清除所有active
+    document.querySelectorAll('.marked.active').forEach(m => m.classList.remove('active'));
+    document.querySelectorAll('.anno-item.active').forEach(a => { a.classList.remove('active'); a.classList.remove('expanded'); });
+    // 高亮当前批注
+    el.classList.add('active');
+    el.classList.add('expanded');
+    // 找到对应标注
+    const marked = document.querySelector(`.marked[data-anno="${annoId}"]`);
+    if (marked) {
+      marked.classList.add('active');
+      marked.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  });
+});
+</script>
+
+</body>
+</html>
