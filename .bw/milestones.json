@@ -1,0 +1,30 @@
+{
+  "schema_version": 4,
+  "milestones": [],
+  "features": [
+    {
+      "id": "f2ec7d18-d2dd-4d2e-80d4-866aadf73ce3",
+      "title": "Issue 916 第一次里程碑",
+      "owner": "",
+      "deliveries": [
+        {
+          "id": "49e396c3-585f-4954-8a62-964d9fc1427e",
+          "phase": "Build",
+          "timeWindow": {
+            "start": "2026-12-02T00:00",
+            "end": "2026-12-09T00:00"
+          }
+        },
+        {
+          "id": "510d1b73-7a17-4e80-ad15-a13ecbfa1d15",
+          "phase": "Maintain",
+          "timeWindow": {
+            "start": "2026-12-09T00:00",
+            "end": "2026-12-16T00:00"
+          }
+        }
+      ]
+    }
+  ],
+  "versionPlans": []
+}
